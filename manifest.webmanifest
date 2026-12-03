@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "RoastLab 焙煎管理",
+  "short_name": "RoastLab",
+  "description": "手鍋焙煎・試飲・抽出レシピ管理",
+  "lang": "ja",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f5f0e9",
+  "theme_color": "#473123",
+  "icons": [
+    {"src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}
+  ]
+}
