@@ -208,9 +208,9 @@ async function openAiSite(ev){
   const url=provider==="Gemini"?"https://gemini.google.com/app":"https://chatgpt.com/";
   const prompt=aiPromptForTarget(x);
   // ユーザーのタップ直後にリンクをクリックし、Android/PWAのポップアップ制限を回避
-  const a=document.createElement("a");a.href=url;a.target="_blank";a.rel="noopener noreferrer";a.style.display="none";document.body.appendChild(a);a.click();a.remove();
+  // Do not programmatically click a hidden link: Android PWA popup blockers may reject it.
   const box=$("aiResponseInput");if(box){box.value=prompt;box.focus();box.select();}
-  if(status)status.innerHTML=`${provider}を別タブで開く操作をしました。開かない場合は下のリンクをタップしてください。<br><a href="${url}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin:6px;padding:8px 12px;background:#705039;color:white;border-radius:8px">${provider}を開く</a><br>分析文は下の欄に表示しています。RoastLabに戻って全文をコピーし、AIに貼り付けてください。写真は別途共有してください。`;
+  if(status)status.innerHTML=`分析文を準備しました。下のリンクをタップして${provider}を開き、RoastLabでコピーした指示文を貼り付けてください。<br><a href="${url}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin:6px;padding:8px 12px;background:#705039;color:white;border-radius:8px">${provider}を開く</a><br>写真は「記録・写真をAIへ共有」から別途共有してください。`;
   if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(prompt).then(()=>{if(status)status.insertAdjacentHTML("beforeend","<br>分析文をクリップボードにコピーしました。AIの入力欄を長押しして貼り付けてください。");}).catch(()=>{});}else if(box&&document.execCommand){try{document.execCommand("copy")}catch(e){}}
   msg("AI分析文を準備しました");
  }catch(err){console.error("AI open error",err);if(status)status.textContent="AI起動処理でエラーが発生しました。分析対象を選び直してください。";msg("AI起動に失敗しました");}
@@ -218,13 +218,18 @@ async function openAiSite(ev){
 }
 function parseAiJson(raw){let s=raw.trim().replace(/^```(?:json)?\s*/i,"").replace(/\s*```$/i,"");try{return JSON.parse(s)}catch{}let start=s.indexOf("{"),end=s.lastIndexOf("}");if(start>=0&&end>start)return JSON.parse(s.slice(start,end+1));throw new Error("JSONを読み取れません。AIにJSONだけで再回答するよう依頼してください。")}
 function importAiResult(){let x=selectedAiTarget();if(!x){msg("分析対象を選択してください");return}try{let result=parseAiJson($("aiResponseInput").value);if(!result||typeof result!=="object"||Array.isArray(result))throw new Error("JSONの形式が違います");let a={id:id(),provider:$("aiProvider").value,createdAt:new Date().toISOString(),result};x.store.aiAnalyses=x.store.aiAnalyses||[];x.store.aiAnalyses.push(a);saveDB();$("aiResponseInput").value="";renderAiSaved();msg("AI分析を対象データに保存しました")}catch(e){alert("取り込めませんでした："+e.message)}}
-// AI controls: assign direct handlers for Android PWA reliability
-const aiShareButton=$("aiShareBtn"),aiCopyButton=$("aiCopyBtn"),aiOpenButton=$("aiOpenBtn"),aiImportButton=$("aiImportBtn");
-if(aiShareButton)aiShareButton.onclick=()=>{shareAiRecord().catch(e=>{console.error(e);$("aiShareStatus").textContent="共有処理でエラーが発生しました。分析指示文をコピーして手動で貼り付けてください。";});};
-if(aiCopyButton)aiCopyButton.onclick=()=>{copyAiPrompt().catch(e=>{console.error(e);$("aiShareStatus").textContent="コピーに失敗しました。対象データを再選択してください。";});};
-if(aiOpenButton)aiOpenButton.onclick=(e)=>{e.preventDefault();openAiSite(e);};
-if(aiImportButton)aiImportButton.onclick=()=>importAiResult();
+// AI controls: delegated click handling survives DOM refreshes and late-rendered controls.
+document.addEventListener("click",function(e){
+ const b=e.target.closest("#aiShareBtn,#aiCopyBtn,#aiOpenBtn,#aiImportBtn");if(!b)return;
+ e.preventDefault();e.stopPropagation();const status=$("aiShareStatus");
+ try{
+  if(b.id==="aiShareBtn")shareAiRecord().catch(err=>{console.error(err);if(status)status.textContent="共有エラー："+(err?.message||String(err))+"。『分析指示文をコピー』をお試しください。";});
+  else if(b.id==="aiCopyBtn")copyAiPrompt().catch(err=>{console.error(err);if(status)status.textContent="コピーエラー："+(err?.message||String(err));});
+  else if(b.id==="aiOpenBtn")openAiSite(e);
+  else if(b.id==="aiImportBtn")importAiResult();
+ }catch(err){console.error("AI button error",err);if(status)status.textContent="処理エラー："+(err?.message||String(err));}
+},true);
 $("aiTargetType")?.addEventListener("change",renderAiTargets);$("aiTargetSelect")?.addEventListener("change",renderAiSaved);
-// Report a clear status if script event wiring did not find the expected controls
-if(!aiShareButton||!aiCopyButton||!aiOpenButton||!aiImportButton)console.error("RoastLab AI controls missing from DOM");
+window.addEventListener("error",e=>{const st=$("aiShareStatus");if(st)st.textContent="アプリ内部エラー："+(e.message||"詳細不明")+"。画面を再読み込みしてください。";});
+window.addEventListener("unhandledrejection",e=>{const st=$("aiShareStatus");if(st)st.textContent="非同期処理エラー："+(e.reason?.message||String(e.reason||"詳細不明"));});
 </script></body></html>
